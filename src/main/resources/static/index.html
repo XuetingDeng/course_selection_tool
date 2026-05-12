@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高校选课管理系统</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, "Microsoft YaHei", sans-serif;
+            color: #222;
+            background: #f5f7fb;
+        }
+
+        header {
+            padding: 22px 32px;
+            background: #1f4f8f;
+            color: #fff;
+        }
+
+        main {
+            max-width: 1080px;
+            margin: 24px auto;
+            padding: 0 18px 36px;
+        }
+
+        section {
+            margin-bottom: 22px;
+            padding: 18px;
+            background: #fff;
+            border: 1px solid #d8deea;
+            border-radius: 6px;
+        }
+
+        h1, h2, h3 {
+            margin: 0 0 14px;
+        }
+
+        textarea {
+            width: 100%;
+            min-height: 130px;
+            box-sizing: border-box;
+            padding: 10px;
+            border: 1px solid #aeb8c8;
+            border-radius: 4px;
+            resize: vertical;
+            font-size: 14px;
+        }
+
+        .controls, .search-form {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            align-items: center;
+            margin-top: 12px;
+        }
+
+        input, select {
+            min-height: 34px;
+            padding: 6px 8px;
+            border: 1px solid #aeb8c8;
+            border-radius: 4px;
+        }
+
+        button {
+            min-height: 36px;
+            padding: 0 16px;
+            border: 0;
+            border-radius: 4px;
+            color: #fff;
+            background: #1f6feb;
+            cursor: pointer;
+        }
+
+        button.secondary {
+            background: #57606a;
+        }
+
+        .message {
+            margin-top: 10px;
+            color: #1f4f8f;
+            min-height: 22px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            background: #fff;
+        }
+
+        th, td {
+            padding: 10px;
+            border: 1px solid #d8deea;
+            text-align: left;
+            word-break: break-all;
+        }
+
+        th {
+            background: #eef3fb;
+        }
+
+        .type-block {
+            margin-top: 18px;
+        }
+    </style>
+</head>
+<body>
+<header>
+    <h1>高校选课管理系统</h1>
+    <div>学生选课基础处理工具</div>
+</header>
+
+<main>
+    <section>
+        <h2>CSV批量导入</h2>
+        <textarea id="csvInput">S000004,C000010,数据结构,专业课
+S000002,C000003,计算机网络,公共课
+S000005,C000120,艺术鉴赏,选修课
+S000004,C000010,数据结构实践,专业课</textarea>
+        <div class="controls">
+            <button id="importBtn">导入</button>
+            <button id="reloadBtn" class="secondary">显示全部</button>
+        </div>
+        <div id="message" class="message"></div>
+    </section>
+
+    <section>
+        <h2>选课检索</h2>
+        <div class="search-form">
+            <input id="studentId" placeholder="学生ID">
+            <input id="courseId" placeholder="课程ID">
+            <input id="courseName" placeholder="课程名称">
+            <select id="courseType">
+                <option value="">全部类型</option>
+                <option value="公共课">公共课</option>
+                <option value="专业课">专业课</option>
+                <option value="选修课">选修课</option>
+            </select>
+            <button id="searchBtn">检索</button>
+        </div>
+    </section>
+
+    <section>
+        <h2>数据展示</h2>
+        <div id="tableContainer"></div>
+    </section>
+</main>
+
+<script>
+    const messageElement = document.getElementById('message');
+    const tableContainer = document.getElementById('tableContainer');
+
+    document.getElementById('importBtn').addEventListener('click', importCsv);
+    document.getElementById('reloadBtn').addEventListener('click', loadAll);
+    document.getElementById('searchBtn').addEventListener('click', searchRecords);
+
+    async function loadAll() {
+        const response = await fetch('/api/enrollments');
+        renderResult(await response.json());
+    }
+
+    async function importCsv() {
+        const csvText = document.getElementById('csvInput').value;
+        const response = await fetch('/api/enrollments/import', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({csvText})
+        });
+        renderResult(await response.json());
+    }
+
+    async function searchRecords() {
+        const request = {
+            studentId: document.getElementById('studentId').value,
+            courseId: document.getElementById('courseId').value,
+            courseName: document.getElementById('courseName').value,
+            courseType: document.getElementById('courseType').value
+        };
+        const response = await fetch('/api/enrollments/search', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(request)
+        });
+        renderResult(await response.json());
+    }
+
+    function renderResult(result) {
+        messageElement.textContent = result.message || '';
+        const recordsByType = result.recordsByType || {};
+        const types = ['公共课', '专业课', '选修课'];
+
+        if (!result.records || result.records.length === 0) {
+            tableContainer.innerHTML = '<p>无匹配选课记录</p>';
+            return;
+        }
+
+        tableContainer.innerHTML = types
+            .filter(type => recordsByType[type] && recordsByType[type].length > 0)
+            .map(type => renderTypeTable(type, recordsByType[type]))
+            .join('');
+    }
+
+    function renderTypeTable(type, records) {
+        const rows = records.map(record => `
+            <tr>
+                <td>${escapeHtml(record.studentId)}</td>
+                <td>${escapeHtml(record.courseId)}</td>
+                <td>${escapeHtml(record.courseName)}</td>
+                <td>${escapeHtml(record.courseType)}</td>
+            </tr>
+        `).join('');
+
+        return `
+            <div class="type-block">
+                <h3>${type}</h3>
+                <table>
+                    <thead>
+                    <tr>
+                        <th>学生ID</th>
+                        <th>课程ID</th>
+                        <th>课程名称</th>
+                        <th>课程类型</th>
+                    </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+        `;
+    }
+
+    function escapeHtml(value) {
+        return String(value || '')
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+            .replaceAll("'", '&#039;');
+    }
+
+    loadAll();
+</script>
+</body>
+</html>
